@@ -1,13 +1,13 @@
 #!/bin/bash
 # One-time setup for working on The Source website with Claude (Mac).
-# Safe to run again at any time: it skips what's already done (e.g. to change the M2N token).
+# Safe to run again at any time: it skips what's already done.
 #
 # It needs no administrator password. It:
 #   1. installs Apple's developer tools (git + Python) if missing, after you click Install
 #   2. installs GitHub's command-line tool "gh" into your home folder
 #   3. signs you into GitHub in your browser
 #   4. downloads the website to ~/sourcewebsite (or updates it)
-#   5. optionally saves the M2N dashboard token in your Mac's Keychain
+#   5. optionally connects to the NAS share with the dashboard data (for updating impact numbers)
 #   6. checks the Claude app is installed
 set -euo pipefail
 
@@ -91,32 +91,28 @@ LOGIN=$(gh api user --jq .login); GHID=$(gh api user --jq .id); NAME=$(gh api us
 git -C "$DEST" config user.name "$NAME"
 git -C "$DEST" config user.email "${GHID}+${LOGIN}@users.noreply.github.com"
 
-# 5. M2N token: only for people who refresh the impact numbers (at the ranch)
-bold "5/6  M2N dashboard token (only for updating impact numbers)"
-if grep -qs '^SURVEY_BUILDER_TOKEN=' "$HOME/iamthesource/.env"; then
-  ok "not needed: this Mac has the dashboard project, which already has it"
-elif security find-generic-password -s m2n-token -w >/dev/null 2>&1; then
-  ok "already saved in your Keychain"
-  printf '  Press Return to keep it, or paste a new one: '
-  read -rs TOKEN; echo
-  [ -n "${TOKEN:-}" ] && security add-generic-password -a "$USER" -s m2n-token -w "$TOKEN" -U && ok "updated"
+# 5. NAS connection: only for people who refresh the impact numbers (at the ranch)
+bold "5/6  Dashboard data on the NAS (only for updating impact numbers)"
+find_data() { for s in /Volumes/*; do for d in "$s/iamthesource/data" "$s/docker/iamthesource/data" "$s/data"; do
+  [ -f "$d/management.db" ] && [ -f "$d/cache/extracted.db" ] && { echo "$d"; return 0; }; done; done; return 1; }
+if DATA=$(find_data); then
+  ok "connected ($DATA)"
 else
   printf '  Will you update the website impact numbers from the M2N dashboard? (y/N) '
   read -r WANT
   case "$WANT" in
     [yY]*)
-      printf '  Paste the token from the site owner (it stays hidden), then press Return: '
-      read -rs TOKEN; echo
-      if [ -n "${TOKEN:-}" ]; then
-        security add-generic-password -a "$USER" -s m2n-token -w "$TOKEN" -U
-        ok "saved in your Keychain"
-      else
-        note "skipped. Run this setup again any time to add it."
-      fi ;;
+      note "Finder will ask you to sign in to the NAS (ranchnas): use your NAS account and tick"
+      note "\"Remember this password\". Then open the shared folder that holds iamthesource."
+      open "smb://ranchnas" 2>/dev/null || true
+      note "Waiting up to 3 minutes for the connection…"
+      for _ in $(seq 1 36); do DATA=$(find_data) && break; sleep 5; done
+      if [ -n "${DATA:-}" ]; then ok "connected ($DATA)"
+      else note "Not connected yet. That's fine: Claude will remind you how when you update the numbers (at the ranch)."; fi ;;
     *) ok "skipped (not needed for making changes to the website)" ;;
   esac
 fi
-unset TOKEN WANT
+unset WANT
 
 # 6. Claude
 bold "6/6  Claude"
