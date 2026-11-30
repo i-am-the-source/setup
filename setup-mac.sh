@@ -91,21 +91,32 @@ LOGIN=$(gh api user --jq .login); GHID=$(gh api user --jq .id); NAME=$(gh api us
 git -C "$DEST" config user.name "$NAME"
 git -C "$DEST" config user.email "${GHID}+${LOGIN}@users.noreply.github.com"
 
-# 5. M2N token (optional; only for refreshing impact numbers at the ranch)
-bold "5/6  M2N dashboard token (optional)"
-if security find-generic-password -s m2n-token -w >/dev/null 2>&1; then
+# 5. M2N token: only for people who refresh the impact numbers (at the ranch)
+bold "5/6  M2N dashboard token (only for updating impact numbers)"
+if grep -qs '^SURVEY_BUILDER_TOKEN=' "$HOME/iamthesource/.env"; then
+  ok "not needed: this Mac has the dashboard project, which already has it"
+elif security find-generic-password -s m2n-token -w >/dev/null 2>&1; then
   ok "already saved in your Keychain"
   printf '  Press Return to keep it, or paste a new one: '
+  read -rs TOKEN; echo
+  [ -n "${TOKEN:-}" ] && security add-generic-password -a "$USER" -s m2n-token -w "$TOKEN" -U && ok "updated"
 else
-  note "Only needed to update the impact numbers from the dashboard (at the ranch)."
-  printf '  Paste the token from the site owner, or press Return to skip: '
+  printf '  Will you update the website impact numbers from the M2N dashboard? (y/N) '
+  read -r WANT
+  case "$WANT" in
+    [yY]*)
+      printf '  Paste the token from the site owner (it stays hidden), then press Return: '
+      read -rs TOKEN; echo
+      if [ -n "${TOKEN:-}" ]; then
+        security add-generic-password -a "$USER" -s m2n-token -w "$TOKEN" -U
+        ok "saved in your Keychain"
+      else
+        note "skipped. Run this setup again any time to add it."
+      fi ;;
+    *) ok "skipped (not needed for making changes to the website)" ;;
+  esac
 fi
-read -rs TOKEN; echo
-if [ -n "${TOKEN:-}" ]; then
-  security add-generic-password -a "$USER" -s m2n-token -w "$TOKEN" -U
-  ok "saved in your Keychain"
-fi
-unset TOKEN
+unset TOKEN WANT
 
 # 6. Claude
 bold "6/6  Claude"
