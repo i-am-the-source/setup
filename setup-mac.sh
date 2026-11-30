@@ -92,13 +92,13 @@ git -C "$DEST" config user.name "$NAME"
 git -C "$DEST" config user.email "${GHID}+${LOGIN}@users.noreply.github.com"
 
 # 5. NAS connection: only for people who refresh the impact numbers (at the ranch)
-bold "5/6  Dashboard data on the NAS (only for updating impact numbers)"
+bold "5/6  Dashboard data on the NAS (for using our figures on the website)"
 find_data() { for s in /Volumes/*; do for d in "$s/iamthesource/data" "$s/docker/iamthesource/data" "$s/data"; do
   [ -f "$d/management.db" ] && [ -f "$d/cache/extracted.db" ] && { echo "$d"; return 0; }; done; done; return 1; }
 if DATA=$(find_data); then
   ok "connected ($DATA)"
 else
-  printf '  Will you update the website impact numbers from the M2N dashboard? (y/N) '
+  printf '  Will you use figures from the M2N dashboard (impact numbers, stats)? (y/N) '
   read -r WANT
   case "$WANT" in
     [yY]*)
@@ -108,7 +108,7 @@ else
       note "Waiting up to 3 minutes for the connection…"
       for _ in $(seq 1 36); do DATA=$(find_data) && break; sleep 5; done
       if [ -n "${DATA:-}" ]; then ok "connected ($DATA)"
-      else note "Not connected yet. That's fine: Claude will remind you how when you update the numbers (at the ranch)."; fi ;;
+      else note "Not connected yet. That's fine: Claude will remind you how when you need the data (at the ranch)."; fi ;;
     *) ok "skipped (not needed for making changes to the website)" ;;
   esac
 fi
